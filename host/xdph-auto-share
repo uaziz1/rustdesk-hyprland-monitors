@@ -1,0 +1,28 @@
+#!/bin/bash
+# xdph-auto-share: a screen-share picker for xdg-desktop-portal-hyprland that never asks.
+#
+# xdg-desktop-portal-hyprland runs this instead of its picker window. It prints which
+# monitor to share, so RustDesk (or any app) can capture the screen with nobody at the machine.
+#
+# Which monitor is shared, first match wins:
+#   1. $XDPH_AUTO_SHARE_MONITOR
+#   2. the name in ~/.config/xdph-auto-share/monitor  (set with `rustdesk-share-monitor`)
+#   3. the focused monitor
+#   4. the first monitor
+#
+# No restore token is granted (no "r" flag), so apps can't skip this picker later.
+# Each choice is appended to ~/.cache/xdph-auto-share.log.
+
+state_file="${XDG_CONFIG_HOME:-$HOME/.config}/xdph-auto-share/monitor"
+log_file="${XDG_CACHE_HOME:-$HOME/.cache}/xdph-auto-share.log"
+
+mons=$(hyprctl monitors -j 2>/dev/null)
+names=$(jq -r '.[].name' <<<"$mons")
+
+want="${XDPH_AUTO_SHARE_MONITOR:-$(cat "$state_file" 2>/dev/null)}"
+grep -qx -- "$want" <<<"$names" || want=$(jq -r '.[] | select(.focused) | .name' <<<"$mons")
+grep -qx -- "$want" <<<"$names" || want=$(head -n1 <<<"$names")
+
+mkdir -p "$(dirname "$log_file")"
+echo "$(date '+%F %T') $want" >>"$log_file"
+echo "[SELECTION]/screen:$want"

@@ -1,0 +1,3 @@
+# Copy to ~/.config/rustdesk-switch-monitor.conf
+HOST=my-desktop      # SSH host of the Hyprland machine you connect to
+PEER=123456789       # its RustDesk ID

@@ -1,0 +1,54 @@
+#!/bin/bash
+# rustdesk-share-monitor: choose which monitor the next RustDesk connection shows.
+#
+# Usage: rustdesk-share-monitor [next|prev|list|current|<monitor name>]   (default: next)
+#
+# Monitors are ordered left to right. The choice is saved for xdph-auto-share, and RustDesk's
+# saved Wayland restore token is cleared: that token holds the old monitor's name and makes the
+# portal skip the picker. Reconnect RustDesk afterwards to see the new monitor.
+#
+# Works over SSH too: it finds the running Hyprland session on its own.
+# Prints the chosen monitor name.
+
+set -euo pipefail
+
+state_file="${XDG_CONFIG_HOME:-$HOME/.config}/xdph-auto-share/monitor"
+rustdesk_local="${XDG_CONFIG_HOME:-$HOME/.config}/rustdesk/RustDesk_local.toml"
+
+if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+  runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+  HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$runtime/hypr" 2>/dev/null | head -n1)
+  export HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR="$runtime"
+fi
+
+mapfile -t order < <(hyprctl monitors -j | jq -r 'sort_by(.x, .y) | .[].name')
+[ "${#order[@]}" -gt 0 ] || { echo "No Hyprland monitors found" >&2; exit 1; }
+
+current=$(cat "$state_file" 2>/dev/null || true)
+i=-1
+for k in "${!order[@]}"; do [ "${order[$k]}" = "$current" ] && i=$k; done
+n=${#order[@]}
+
+arg="${1:-next}"
+case "$arg" in
+  list) printf '%s\n' "${order[@]}"; exit 0 ;;
+  current) echo "${current:-<focused monitor>}"; exit 0 ;;
+  next) pick=${order[$(((i + 1) % n))]} ;;
+  prev) pick=${order[$(((i - 1 + n) % n))]} ;;
+  -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  *) pick=$arg ;;
+esac
+
+printf '%s\n' "${order[@]}" | grep -qx -- "$pick" || {
+  echo "Unknown monitor '$pick'. Monitors: ${order[*]}" >&2
+  exit 1
+}
+
+mkdir -p "$(dirname "$state_file")"
+echo "$pick" >"$state_file"
+
+if [ -f "$rustdesk_local" ]; then
+  sed -i "s/^wayland-restore-token = .*/wayland-restore-token = ''/" "$rustdesk_local"
+fi
+
+echo "$pick"
