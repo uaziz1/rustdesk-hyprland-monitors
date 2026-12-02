@@ -57,6 +57,7 @@ Choose the monitor for the next connection, on the host or over SSH:
 ```bash
 rustdesk-share-monitor list      # monitors, left to right
 rustdesk-share-monitor DP-3      # this one
+rustdesk-share-monitor 2         # the second from the left
 rustdesk-share-monitor next      # or next / prev
 ```
 
@@ -70,7 +71,7 @@ Needs key-based SSH from the client to the host.
 install -m 755 client/rustdesk-switch-monitor ~/.local/bin/
 cp client/rustdesk-switch-monitor.conf.example ~/.config/rustdesk-switch-monitor.conf
 # edit HOST (SSH host) and PEER (the host's RustDesk ID)
-rustdesk-switch-monitor          # next monitor; or prev / DP-1 / ...
+rustdesk-switch-monitor          # next monitor; or prev / 2 / DP-1 / ...
 ```
 
 On a **Hyprland client** it closes the RustDesk window and reconnects for you. Bind it to a key
@@ -79,11 +80,15 @@ with `dont_inhibit`, so it still works while RustDesk has grabbed the keyboard:
 ```lua
 -- ~/.config/hypr/bindings.lua (Lua config, Hyprland 0.55+ / Omarchy 4.5+)
 o.bind("SUPER + CTRL + ALT + U", "RustDesk: next remote monitor", "rustdesk-switch-monitor next", { dont_inhibit = true })
+for n = 1, 5 do -- Super + Ctrl + Alt + 1-5: remote monitor N, left to right
+  o.bind("SUPER + CTRL + ALT + code:" .. (n + 9), "RustDesk: remote monitor " .. n, "rustdesk-switch-monitor " .. n, { dont_inhibit = true })
+end
 ```
 
 ```ini
 # hyprland.conf (older hyprlang config)
 bindp = SUPER CTRL ALT, U, exec, rustdesk-switch-monitor next
+bindp = SUPER CTRL ALT, 1, exec, rustdesk-switch-monitor 1   # and so on for 2, 3...
 ```
 
 On macOS or Windows, run it from a terminal and reconnect by hand.

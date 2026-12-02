@@ -2,7 +2,8 @@
 # rustdesk-switch-monitor: from the machine you connect FROM, switch which monitor of the
 # Hyprland host RustDesk shows, then reconnect.
 #
-# Usage: rustdesk-switch-monitor [next|prev|<monitor name>]   (default: next)
+# Usage: rustdesk-switch-monitor [next|prev|<number>|<monitor name>]   (default: next)
+#   A number picks by position, left to right (1 = leftmost).
 #
 # Settings, in ~/.config/rustdesk-switch-monitor.conf (or as environment variables):
 #   HOST=my-desktop        SSH host of the Hyprland machine (key-based SSH must work)

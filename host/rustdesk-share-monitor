@@ -1,9 +1,9 @@
 #!/bin/bash
 # rustdesk-share-monitor: choose which monitor the next RustDesk connection shows.
 #
-# Usage: rustdesk-share-monitor [next|prev|list|current|<monitor name>]   (default: next)
+# Usage: rustdesk-share-monitor [next|prev|list|current|<number>|<monitor name>]   (default: next)
 #
-# Monitors are ordered left to right. The choice is saved for xdph-auto-share, and RustDesk's
+# Monitors are ordered left to right; a number picks by position (1 = leftmost). The choice is saved for xdph-auto-share, and RustDesk's
 # saved Wayland restore token is cleared: that token holds the old monitor's name and makes the
 # portal skip the picker. Reconnect RustDesk afterwards to see the new monitor.
 #
@@ -35,6 +35,12 @@ case "$arg" in
   current) echo "${current:-<focused monitor>}"; exit 0 ;;
   next) pick=${order[$(((i + 1) % n))]} ;;
   prev) pick=${order[$(((i - 1 + n) % n))]} ;;
+  [0-9] | [0-9][0-9])
+    [ "$arg" -ge 1 ] && [ "$arg" -le "$n" ] || {
+      echo "No monitor $arg: there are $n (${order[*]})" >&2
+      exit 1
+    }
+    pick=${order[$((arg - 1))]} ;;
   -h | --help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) pick=$arg ;;
 esac
