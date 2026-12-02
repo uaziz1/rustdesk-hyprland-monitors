@@ -6,12 +6,13 @@
 #
 # Which monitor is shared, first match wins:
 #   1. $XDPH_AUTO_SHARE_MONITOR
-#   2. the name in ~/.config/xdph-auto-share/monitor  (set with `rustdesk-share-monitor`)
+#   2. the name in ~/.config/xdph-auto-share/monitor  (set with `rustdesk-monitor`)
 #   3. the focused monitor
 #   4. the first monitor
 #
 # No restore token is granted (no "r" flag), so apps can't skip this picker later.
 # Each choice is appended to ~/.cache/xdph-auto-share.log.
+# Part of https://github.com/uaziz1/rustdesk-hyprland-monitors
 
 state_file="${XDG_CONFIG_HOME:-$HOME/.config}/xdph-auto-share/monitor"
 log_file="${XDG_CACHE_HOME:-$HOME/.cache}/xdph-auto-share.log"

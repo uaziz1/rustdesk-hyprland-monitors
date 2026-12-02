@@ -1,0 +1,105 @@
+#!/bin/bash
+# rustdesk-monitor: switch which monitor of your Hyprland desktop RustDesk shows.
+#
+# Usage: rustdesk-monitor [next|prev|<number>|<monitor name>|list|current]   (default: next)
+#   <number> counts monitors left to right, 1 = leftmost.
+#
+# On the client (the machine you connect FROM, set up with `install.sh client`):
+#   asks the desktop over SSH to switch, then reconnects RustDesk (on Hyprland, automatically).
+# On the desktop (set up with `install.sh host`), or with --local:
+#   saves the choice for the next RustDesk connection.
+#
+# https://github.com/uaziz1/rustdesk-hyprland-monitors
+
+set -euo pipefail
+
+conf_dir="${XDG_CONFIG_HOME:-$HOME/.config}"
+client_conf="$conf_dir/rustdesk-monitor.conf"
+
+usage() { sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; }
+
+# ---------------------------------------------------------------- desktop side
+local_switch() {
+  local state_file="$conf_dir/xdph-auto-share/monitor"
+  local rustdesk_local="$conf_dir/rustdesk/RustDesk_local.toml"
+
+  # Works over SSH too: find the running Hyprland session.
+  if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    local runtime="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+    HYPRLAND_INSTANCE_SIGNATURE=$(ls -t "$runtime/hypr" 2>/dev/null | head -n1)
+    export HYPRLAND_INSTANCE_SIGNATURE XDG_RUNTIME_DIR="$runtime"
+  fi
+
+  local order
+  mapfile -t order < <(hyprctl monitors -j | jq -r 'sort_by(.x, .y) | .[].name')
+  local n=${#order[@]}
+  [ "$n" -gt 0 ] || { echo "No Hyprland monitors found" >&2; exit 1; }
+
+  local current i=-1 k pick arg="${1:-next}"
+  current=$(cat "$state_file" 2>/dev/null || true)
+  for k in "${!order[@]}"; do [ "${order[$k]}" = "$current" ] && i=$k; done
+
+  case "$arg" in
+    list) for k in "${!order[@]}"; do echo "$((k + 1)) ${order[$k]}"; done; exit 0 ;;
+    current) echo "${current:-focused monitor}"; exit 0 ;;
+    next) pick=${order[$(((i + 1) % n))]} ;;
+    prev) pick=${order[$(((i - 1 + n) % n))]} ;;
+    [0-9] | [0-9][0-9])
+      [ "$arg" -ge 1 ] && [ "$arg" -le "$n" ] || { echo "No monitor $arg: this desktop has $n" >&2; exit 1; }
+      pick=${order[$((arg - 1))]} ;;
+    *) pick=$arg ;;
+  esac
+  printf '%s\n' "${order[@]}" | grep -qx -- "$pick" || {
+    echo "Unknown monitor '$pick'. Monitors: ${order[*]}" >&2
+    exit 1
+  }
+
+  mkdir -p "$(dirname "$state_file")"
+  echo "$pick" >"$state_file"
+  # RustDesk saves a portal restore token holding the old monitor's name, which makes the
+  # portal skip our picker. Clear it so the next connection asks again.
+  [ -f "$rustdesk_local" ] && sed -i "s/^wayland-restore-token = .*/wayland-restore-token = ''/" "$rustdesk_local"
+  echo "$pick"
+}
+
+# ---------------------------------------------------------------- client side
+notify() {
+  echo "$2"
+  command -v notify-send >/dev/null && notify-send -t 2500 ${1:+-u "$1"} "RustDesk" "$2" || true
+}
+
+remote_switch() {
+  local arg="${1:-next}" out pick
+  # shellcheck disable=SC1090
+  . "$client_conf"
+  : "${HOST:?Set HOST in $client_conf}" "${PEER:?Set PEER in $client_conf}"
+
+  if ! out=$(ssh -o ConnectTimeout=5 -o BatchMode=yes "$HOST" \
+    "\$HOME/.local/bin/rustdesk-monitor --local $(printf '%q' "$arg")" 2>&1); then
+    notify critical "Couldn't switch monitor: $(tail -n1 <<<"$out")"
+    exit 1
+  fi
+  case "$arg" in list | current) echo "$out"; return ;; esac
+  pick=$(tail -n1 <<<"$out")
+
+  if command -v hyprctl >/dev/null && [ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
+    notify "" "Switching to $pick…"
+    local addr res
+    addr=$(hyprctl clients -j | jq -r --arg p "$PEER" \
+      '.[] | select(.title | test("^" + $p + "( |@).*Remote Desktop")) | .address' | head -n1)
+    if [ -n "$addr" ]; then
+      res=$(hyprctl dispatch "hl.dsp.window.close({ window = \"address:$addr\" })" 2>&1 || true)
+      [ "$res" = ok ] || hyprctl dispatch closewindow "address:$addr" >/dev/null # Hyprland < 0.55
+      sleep 1.5
+    fi
+    setsid -f rustdesk --connect "$PEER" >/dev/null 2>&1
+  else
+    notify "" "Next connection shows $pick. Reconnect RustDesk now."
+  fi
+}
+
+case "${1:-}" in
+  -h | --help) usage ;;
+  --local) shift; local_switch "${1:-next}" ;;
+  *) if [ -f "$client_conf" ]; then remote_switch "${1:-next}"; else local_switch "${1:-next}"; fi ;;
+esac
